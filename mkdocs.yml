@@ -1,0 +1,86 @@
+site_name: "UD7. Sistemas de transformación y análisis de datos (OLAP)"
+site_url: https://rgcenteno.github.io/ABDAN-UD7-OLAP/
+
+theme:
+  name: material
+  locale: es
+
+  features:
+    - navigation.expand
+    - content.code.copy
+    - content.code.annotate
+    - content.tabs.link
+
+  palette:
+    - scheme: default
+      toggle:
+        icon: material/brightness-7
+        name: Cambiar a modo oscuro
+
+    - scheme: slate
+      toggle:
+        icon: material/brightness-4
+        name: Cambiar a modo claro
+
+markdown_extensions:
+
+  - admonition
+  - pymdownx.details
+  - attr_list
+  - md_in_html
+
+  - pymdownx.highlight:
+      anchor_linenums: true
+      line_spans: __span
+      pygments_lang_class: true
+
+  - pymdownx.superfences
+
+  - pymdownx.inlinehilite
+
+  - pymdownx.tabbed:
+      alternate_style: true
+
+  - toc:
+      permalink: true
+
+# Avisa de enlaces a anclas inexistentes
+validation:
+  links:
+    anchors: warn
+
+# Documentos que no se publican en el sitio
+exclude_docs: |
+  notas-profesorado.md
+
+nav:
+  - Inicio: "index.md"
+
+  - Fundamentos:
+      - "OLTP y OLAP: almacenes y lagos de datos": "01-fundamentos-olap.md"
+      - Elección de la región y replicación: "02-region-replicacion.md"
+
+  - Lago de datos:
+      - Organización del lago en S3 y AWS Glue Data Catalog: "03-lago-datos-catalogo.md"
+      - Amazon Athena: "04-amazon-athena.md"
+      - Transformación de datos con AWS Glue: "05-etl-aws-glue.md"
+      - Supervisión de los trabajos ETL: "06-supervision-etl.md"
+
+  - "Almacén de datos: Amazon Redshift":
+      - Arquitectura de Amazon Redshift Serverless: "07-redshift-arquitectura.md"
+      - Creación, carga y consulta: "08-redshift-carga-consulta.md"
+
+  - Administración del sistema OLAP:
+      - Retención, particionado y compactación: "09-retencion-particionado-compactacion.md"
+      - Replicación y copias de seguridad: "10-replicacion-copias-seguridad.md"
+      - Cifrado: "11-cifrado.md"
+      - Control de acceso, visibilidad y auditoría: "12-acceso-visibilidad-auditoria.md"
+      - Monitorización del rendimiento y del almacenamiento: "13-monitorizacion.md"
+
+  - Chuleta de comandos: "chuleta.md"
+
+  - Ampliación (opcional):
+      - Amazon EMR: "amp-amazon-emr.md"
+      - "Otras opciones: modo express, zero-ETL y QuickSight": "amp-otras-opciones.md"
+
+  - Prácticas: "practicas.md"

@@ -1,0 +1,8 @@
+{
+  "source": ["aws.glue"],
+  "detail-type": ["Glue Job State Change", "Glue Job Run Status"],
+  "detail": {
+    "jobName": ["rgcenteno-abdan-etl-ventas"],
+    "state": ["FAILED", "TIMEOUT", "STARTING", "RUNNING"]
+  }
+}

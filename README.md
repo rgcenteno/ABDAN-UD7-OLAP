@@ -1,1 +1,0 @@
-# ABDAN-UD7-OLAP

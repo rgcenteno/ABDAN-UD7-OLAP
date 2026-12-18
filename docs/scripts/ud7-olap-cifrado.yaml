@@ -1,0 +1,144 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  UD7 - Cifrado del sistema OLAP con una clave de KMS propia (contenido informativo).
+  Crea una clave con rotación, un bucket cifrado con SSE-KMS, una configuración de
+  seguridad de Glue, un grupo de trabajo de Athena con resultados cifrados y un espacio
+  de nombres de Redshift Serverless cifrado con la clave.
+
+Parameters:
+  Username:
+    Type: String
+    Description: Identificador del alumno o alumna (por ejemplo, rgcenteno)
+    AllowedPattern: "[a-z0-9]+"
+  RedshiftRoleArn:
+    Type: String
+    Description: ARN del rol común ABDAN-Redshift
+  GlueRoleArn:
+    Type: String
+    Description: ARN del rol común ABDAN-Glue
+
+Resources:
+  # 1. Clave de KMS administrada por el cliente, con rotación anual
+  ClaveOlap:
+    Type: AWS::KMS::Key
+    Properties:
+      Description: !Sub "Clave del sistema OLAP de ${Username} (UD7)"
+      EnableKeyRotation: true
+      KeyPolicy:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AdministracionDeLaCuenta
+            Effect: Allow
+            Principal: { AWS: !Sub "arn:aws:iam::${AWS::AccountId}:root" }
+            Action: "kms:*"
+            Resource: "*"
+          - Sid: UsoPorLosRolesDeServicio
+            Effect: Allow
+            Principal: { AWS: [!Ref GlueRoleArn, !Ref RedshiftRoleArn] }
+            Action: [kms:Encrypt, kms:Decrypt, kms:ReEncrypt*, kms:GenerateDataKey*, kms:DescribeKey]
+            Resource: "*"
+          - Sid: CifradoDeRegistrosDeGlue
+            Effect: Allow
+            Principal: { Service: !Sub "logs.${AWS::Region}.amazonaws.com" }
+            Action: [kms:Encrypt, kms:Decrypt, kms:ReEncrypt*, kms:GenerateDataKey*, kms:DescribeKey]
+            Resource: "*"
+            Condition:
+              ArnLike:
+                kms:EncryptionContext:aws:logs:arn: !Sub "arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws-glue/*"
+      Tags:
+        - { Key: Proyecto, Value: ABDAN-UD7 }
+
+  AliasClaveOlap:
+    Type: AWS::KMS::Alias
+    Properties:
+      AliasName: !Sub "alias/${Username}-abdan-olap-iac"
+      TargetKeyId: !Ref ClaveOlap
+
+  # 2. Bucket del lago con cifrado SSE-KMS y clave de bucket
+  BucketLago:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "${Username}-abdan-datalake-iac"
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: aws:kms
+              KMSMasterKeyID: !GetAtt ClaveOlap.Arn
+            BucketKeyEnabled: true
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      VersioningConfiguration: { Status: Enabled }
+
+  PoliticaBucketLago:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref BucketLago
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenegarSinTLS
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource: [!GetAtt BucketLago.Arn, !Sub "${BucketLago.Arn}/*"]
+            Condition: { Bool: { aws:SecureTransport: "false" } }
+
+  # 3. Configuración de seguridad de Glue: datos en S3, registros y marcadores
+  ConfiguracionSeguridadGlue:
+    Type: AWS::Glue::SecurityConfiguration
+    Properties:
+      Name: !Sub "${Username}-abdan-segcfg-iac"
+      EncryptionConfiguration:
+        S3Encryptions:
+          - S3EncryptionMode: SSE-KMS
+            KmsKeyArn: !GetAtt ClaveOlap.Arn
+        CloudWatchEncryption:
+          CloudWatchEncryptionMode: SSE-KMS
+          KmsKeyArn: !GetAtt ClaveOlap.Arn
+        JobBookmarksEncryption:
+          JobBookmarksEncryptionMode: CSE-KMS
+          KmsKeyArn: !GetAtt ClaveOlap.Arn
+
+  # 4. Grupo de trabajo de Athena con resultados cifrados con la clave
+  GrupoTrabajoAthena:
+    Type: AWS::Athena::WorkGroup
+    Properties:
+      Name: !Sub "${Username}-abdan-athena-iac"
+      RecursiveDeleteOption: true
+      WorkGroupConfiguration:
+        EnforceWorkGroupConfiguration: true
+        PublishCloudWatchMetricsEnabled: true
+        BytesScannedCutoffPerQuery: 1073741824
+        EngineVersion: { SelectedEngineVersion: "Athena engine version 3" }
+        ResultConfiguration:
+          OutputLocation: !Sub "s3://${BucketLago}/athena-resultados/"
+          EncryptionConfiguration:
+            EncryptionOption: SSE_KMS
+            KmsKey: !GetAtt ClaveOlap.Arn
+
+  # 5. Espacio de nombres de Redshift Serverless cifrado con la clave
+  #    (sin grupo de trabajo: no genera coste de cómputo)
+  EspacioNombresRedshift:
+    Type: AWS::RedshiftServerless::Namespace
+    Properties:
+      NamespaceName: !Sub "${Username}-abdan-ns-iac"
+      DbName: tienda_dw
+      AdminUsername: admin
+      ManageAdminPassword: true
+      KmsKeyId: !GetAtt ClaveOlap.Arn
+      IamRoles: [!Ref RedshiftRoleArn]
+      DefaultIamRoleArn: !Ref RedshiftRoleArn
+      LogExports: [connectionlog, userlog, useractivitylog]
+
+Outputs:
+  ClaveArn:
+    Value: !GetAtt ClaveOlap.Arn
+  Alias:
+    Value: !Ref AliasClaveOlap
+  Bucket:
+    Value: !Ref BucketLago
+  ConfiguracionSeguridad:
+    Value: !Ref ConfiguracionSeguridadGlue
